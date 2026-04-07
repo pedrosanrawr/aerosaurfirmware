@@ -61,7 +61,7 @@ String TELEMETRY_TOPIC;
 String CMD_TOPIC;
 String ACK_TOPIC;
 
-bool devicePower = true;
+bool devicePower = false;
 
 void saveWifiCreds(const String& ssid, const String& pass) {
   prefs.begin("wifi", false);
@@ -431,13 +431,18 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
       stepIndex = idx;
       changed = true;
 
-      devicePower = true;
-      setFanSpeedPercent(SPEED_STEPS[stepIndex]);
+      if (devicePower) {
+        setFanSpeedPercent(SPEED_STEPS[stepIndex]);
+        Serial.println("fanSpeed applied while power is ON");
+      } else {
+        setFanSpeedPercent(0);
+        Serial.println("fanSpeed stored while power is OFF");
+      }
 
       Serial.print("fanSpeed applied, new stepIndex: ");
       Serial.println(stepIndex);
       Serial.print("Applied fan percent: ");
-      Serial.println(SPEED_STEPS[stepIndex]);
+      Serial.println(devicePower ? SPEED_STEPS[stepIndex] : 0);
     } else {
       Serial.println("fanSpeed value not recognized");
     }
@@ -528,7 +533,7 @@ void loop() {
     PM25_AQI_Data data;
     bool pmsValid = pms.read(&data);
 
-    char payload[320];
+    char payload[384];
     snprintf(payload, sizeof(payload),
       "{"
         "\"deviceId\":\"%s\","
@@ -538,6 +543,8 @@ void loop() {
         "\"pm10\":%d,"
         "\"vocsPpm\":%d,"
         "\"harmfulGasDetected\":%s,"
+        "\"power\":%s,"
+        "\"fanSpeed\":\"%s\","
         "\"fan_speed\":%d"
       "}", 
       DEVICE_ID.c_str(),
@@ -547,6 +554,8 @@ void loop() {
       pmsValid ? data.pm10_standard : -1,
       mqRaw,
       gasAlert ? "true" : "false",
+      devicePower ? "true" : "false",
+      speedNameFromIndex(stepIndex),
       SPEED_STEPS[stepIndex]
     );
 
